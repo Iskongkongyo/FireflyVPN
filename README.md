@@ -34,10 +34,9 @@
 ## 🖼️ 界面预览
 
 <p align="center">
-  <img src="./images/1.jpg" width="23%" alt="主界面">
-  <img src="./images/2.jpg" width="23%" alt="节点列表">
-  <img src="./images/3.jpg" width="23%" alt="工具界面">
-  <img src="./images/4.jpg" width="23%" alt="设置界面">
+  <img src="./images/1.jpg" width="30%" alt="主界面">
+  <img src="./images/3.jpg" width="30%" alt="工具界面">
+  <img src="./images/4.jpg" width="30%" alt="设置界面">
 </p>
 
 <a id="features"></a>
@@ -82,7 +81,7 @@
 ### 构建
 
 ~~~bash
-git clone https://github.com/Iskongkongyo/FireflyVPN.git
+git clone https://github.com/OWNER/REPOSITORY.git FireflyVPN
 cd FireflyVPN
 ~~~
 
@@ -92,16 +91,7 @@ cd FireflyVPN
 app/libs/libbox.aar
 ~~~
 
-项目的 Debug 与 Release 构建均使用 Release 签名。请在根目录准备签名文件，并创建未提交到版本库的 keystore.properties：
-
-~~~properties
-storeFile=your-release-key.jks
-storePassword=your-store-password
-keyAlias=your-key-alias
-keyPassword=your-key-password
-~~~
-
-Native 层还会验证 APK 证书。更换签名时，需同步更新 app/src/main/cpp/native-lib.cpp 中的目标证书 SHA-256。
+Debug 构建使用 Android 默认调试签名。
 
 ~~~bash
 # Linux / macOS
@@ -111,7 +101,16 @@ Native 层还会验证 APK 证书。更换签名时，需同步更新 app/src/ma
 .\gradlew.bat assembleDebug
 ~~~
 
-APK 输出位于 app/build/outputs/apk/。发布版本使用：
+APK 输出位于 app/build/outputs/apk/。如需为 Release 构建签名，请在本机创建项目根目录的 `keystore.properties`，并把签名库存放在仓库外：
+
+~~~properties
+storeFile=/path/to/your-release-key.jks
+storePassword=your-store-password
+keyAlias=your-key-alias
+keyPassword=your-key-password
+~~~
+
+Gradle 会读取签名证书并将 SHA-256 写入 Release 构建，启动时由 Native 层校验。没有签名配置时，Gradle 输出未签名的 APK；使用外部工具签名时，可在构建前用 `FIREFLY_RELEASE_CERT_SHA256` 指定签名证书的 64 位十六进制 SHA-256。
 
 ~~~bash
 ./gradlew assembleRelease
@@ -124,13 +123,15 @@ APK 输出位于 app/build/outputs/apk/。发布版本使用：
 
 | 内容 | 文件 |
 | --- | --- |
-| Worker 域名、启动画面、网络测试地址 | app/src/main/java/xyz/a202132/app/AppConfig.kt |
-| APP 包名、版本号、目标 SDK、ABI | app/build.gradle.kts |
-| 主题颜色与排版 | app/src/main/java/xyz/a202132/app/ui/theme/ |
-| 规则定义与下载源 | app/src/main/java/xyz/a202132/app/rules/data/RuleRegistry.kt |
-| 用户设置与默认值 | app/src/main/java/xyz/a202132/app/data/repository/SettingsRepository.kt |
+| 后端 API 地址 | 构建环境变量 `FIREFLY_API_BASE_URL` |
+| Android 应用 ID | 构建环境变量 `FIREFLY_APPLICATION_ID` |
+| 启动画面、网络测试地址 | app/src/main/java/org/example/fireflyvpn/AppConfig.kt |
+| 版本号、目标 SDK、ABI | app/build.gradle.kts |
+| 主题颜色与排版 | app/src/main/java/org/example/fireflyvpn/ui/theme/ |
+| 规则定义与下载源 | app/src/main/java/org/example/fireflyvpn/rules/data/RuleRegistry.kt |
+| 用户设置与默认值 | app/src/main/java/org/example/fireflyvpn/data/repository/SettingsRepository.kt |
 
-更换自建后端时，只需修改 AppConfig.API_BASE_URL；bootstrap、订阅目录和用量上报路径会由它统一派生。
+客户端默认使用保留域名 `https://api.example.invalid`。构建前把 `FIREFLY_API_BASE_URL` 设为自建后端的 HTTPS 源地址，客户端会据此派生 bootstrap、订阅目录和用量上报路径。默认应用 ID 为 `org.example.fireflyvpn`。
 
 <a id="backend"></a>
 ## 🔐 后端与 Crypto V2
@@ -149,11 +150,11 @@ APK 输出位于 app/build/outputs/apk/。发布版本使用：
 
 后端开发、部署和完整接口说明：
 
-- [Worker部署说明](./backend/worker/README.md)、[Nodejs部署说明](./backend/nodejs/README.md)
-- [Worker部署API 契约](./backend/worker/API.md)、[Nodejs部署API 契约](./backend/nodejs/API.md)
+- [Node.js 后端部署说明](./backend/nodejs/DEPLOY_NODE.md)
+- [Cloudflare Worker 后端部署说明](./backend/worker/README.md)
+- [API 契约](./backend/nodejs/API.md)
 
 <a id="security"></a>
-
 ## 🛡️ 安全与隐私
 
 - 设备私钥由 Android Keystore 保护，服务端只保存设备公钥和 Token 哈希。
@@ -172,7 +173,7 @@ APK 输出位于 app/build/outputs/apk/。发布版本使用：
 ~~~text
 ├── app/                         Android 客户端
 │   └── src/main/
-│       ├── java/.../app/
+│       ├── java/org/example/fireflyvpn/
 │       │   ├── data/            数据模型、数据库与设置
 │       │   ├── network/         API、订阅、测速与诊断
 │       │   ├── rules/           规则管理
@@ -182,8 +183,8 @@ APK 输出位于 app/build/outputs/apk/。发布版本使用：
 │       ├── assets/rule-sets/    内置 SRS 规则
 │       ├── cpp/                 Native 签名校验
 │       └── jniLibs/             UnlockTests 原生库
-├── backend/                     Cloudflare Workers 后端（含 D1 迁移）
-├── protocol/crypto-v2/          协议说明与跨平台测试向量
+├── backend/nodejs/              Node.js / SQLite 后端
+├── backend/worker/              Cloudflare Workers 后端
 └── images/                      README 图片
 ~~~
 
@@ -195,9 +196,8 @@ APK 输出位于 app/build/outputs/apk/。发布版本使用：
 ./gradlew testDebugUnitTest
 ./gradlew assembleDebug
 
-# 后端
-cd backend
-npm install
+# 在 backend/nodejs 或 backend/worker 目录运行
+npm ci
 npm run typecheck
 npm test
 ~~~
@@ -209,8 +209,8 @@ npm test
 
 | 文档 | 用途 |
 | --- | --- |
-| [backend/worker/API.md](./backend/worker/API.md)、[backend/nodejs/API.md](./backend/nodejs/API.md) | 当前 /api/v2 接口契约 |
-| [backend/worker/README.md](./backend/worker/README.md)、[backend/nodejs/README.md](./backend/nodejs/README.md) | 后端开发、D1/KV 初始化与部署 |
+| [Node.js API](./backend/nodejs/API.md) | Node.js 版 /api/v2 接口契约 |
+| [Worker API](./backend/worker/API.md) | Worker 版 /api/v2 接口契约 |
 
 <a id="license"></a>
 ## 📜 开源协议

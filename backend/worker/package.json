@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260906.1",
+    "jsdom": "^29.1.1",
     "miniflare": "5.20260903.0-alpha",
     "typescript": "^5.9.2",
     "vitest": "^3.2.4",

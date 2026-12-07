@@ -1,6 +1,6 @@
-import BetterSqlite3 from "better-sqlite3";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -17,6 +17,29 @@ import { NodeKvStore } from "../../src/node/kv";
 
 const databases: NodeDatabase[] = [];
 const temporaryDirectories: string[] = [];
+const migrationsDirectory = resolve(process.cwd(), "database/migrations");
+
+function cloudflareBackup(schemaVersion: number, seedSql = "") {
+  const directory = mkdtempSync(join(tmpdir(), "firefly-cloudflare-import-"));
+  temporaryDirectories.push(directory);
+  const migrationSql = readdirSync(migrationsDirectory)
+    .filter((name) => /^\d+.*\.sql$/u.test(name))
+    .sort()
+    .slice(0, schemaVersion)
+    .map((name) => readFileSync(join(migrationsDirectory, name), "utf8"))
+    .join("\n");
+  const options = {
+    d1SqlPath: join(directory, "d1.sql"),
+    kvKeyListPath: join(directory, "kv-key-list.json"),
+    kvValuesPath: join(directory, "kv-values.json"),
+    outputPath: join(directory, "firefly-imported.sqlite"),
+    migrationsDirectory,
+  };
+  writeFileSync(options.d1SqlPath, `${migrationSql}\n${seedSql}`);
+  writeFileSync(options.kvKeyListPath, "[]");
+  writeFileSync(options.kvValuesPath, "{}");
+  return options;
+}
 
 afterEach(() => {
   for (const database of databases.splice(0)) database.close();
@@ -128,11 +151,108 @@ describe("Node.js runtime adapters", () => {
       integrityCheck: "ok",
       tableRows: { accounts: 1 },
     });
-    const imported = new BetterSqlite3(outputPath, { readonly: true });
-    expect(imported.prepare("SELECT value FROM node_kv WHERE key = ?").get("subscription:managed:main"))
+    const imported = new NodeDatabase(outputPath);
+    databases.push(imported);
+    expect(applyMigrations(imported, migrationsDirectory)).toEqual([]);
+    expect(imported.sqlite.prepare("SELECT value FROM node_kv WHERE key = ?").get("subscription:managed:main"))
       .toEqual({ value: "vless://imported@example.com:443" });
-    expect(imported.prepare("SELECT COUNT(*) AS count FROM node_schema_migrations").get())
-      .toEqual({ count: 6 });
-    imported.close();
+    expect(imported.sqlite.prepare("SELECT COUNT(*) AS count FROM node_schema_migrations").get())
+      .toEqual({ count: 8 });
+  });
+
+  it.each([6, 7, 8])("imports schema version %i into a database ready for startup", async (schemaVersion) => {
+    const healthSql = schemaVersion >= 7 ? `
+      UPDATE subscription_sources
+      SET external_health_enabled = 0, external_health_status = 'disabled',
+          external_last_success_at = '2026-09-12T00:00:00.000Z';
+    ` : "";
+    const mergeSql = schemaVersion >= 8
+      ? "UPDATE subscription_sources SET merge_mode = 'managed_first';"
+      : "";
+    const options = cloudflareBackup(schemaVersion, `
+      INSERT INTO subscription_sources (
+        id, name, source_type, source_url, created_at, updated_at
+      ) VALUES ('main', 'Imported source', 'external', 'https://example.com/subscription',
+                '2026-09-12T00:00:00.000Z', '2026-09-12T00:00:00.000Z');
+      ${healthSql}
+      ${mergeSql}
+    `);
+
+    await expect(importCloudflareBackup({ ...options, dryRun: true }))
+      .resolves.toMatchObject({ dryRun: true, integrityCheck: "ok" });
+    expect(existsSync(options.outputPath)).toBe(false);
+    await importCloudflareBackup(options);
+
+    const imported = new NodeDatabase(options.outputPath);
+    databases.push(imported);
+    expect(imported.sqlite.prepare("SELECT COUNT(*) AS count FROM node_schema_migrations").get())
+      .toEqual({ count: 8 });
+    expect(applyMigrations(imported, migrationsDirectory)).toEqual([]);
+    expect(imported.sqlite.prepare(`
+      SELECT external_health_enabled, external_health_status, external_last_success_at, merge_mode
+      FROM subscription_sources WHERE id = 'main'
+    `).get()).toEqual({
+      external_health_enabled: schemaVersion >= 7 ? 0 : 1,
+      external_health_status: schemaVersion >= 7 ? "disabled" : "unknown",
+      external_last_success_at: schemaVersion >= 7 ? "2026-09-12T00:00:00.000Z" : null,
+      merge_mode: schemaVersion >= 8 ? "managed_first" : "external_first",
+    });
+    expect(imported.sqlite.pragma("integrity_check", { simple: true })).toBe("ok");
+  });
+
+  it("rejects a partially applied source-health migration without publishing a database", async () => {
+    const options = cloudflareBackup(6, `
+      ALTER TABLE subscription_sources
+      ADD COLUMN external_health_enabled INTEGER NOT NULL DEFAULT 0;
+    `);
+
+    await expect(importCloudflareBackup(options)).rejects.toThrow(/incomplete.*0007/iu);
+    expect(existsSync(options.outputPath)).toBe(false);
+    expect(readdirSync(join(options.outputPath, "..")).some((name) => name.includes(".importing-")))
+      .toBe(false);
+  });
+
+  it("rejects a source-merge schema missing the preceding source-health migration", async () => {
+    const options = cloudflareBackup(6,
+      readFileSync(join(migrationsDirectory, "0008_subscription_merge_mode.sql"), "utf8"));
+
+    await expect(importCloudflareBackup(options)).rejects.toThrow(/0008.*0007/iu);
+    expect(existsSync(options.outputPath)).toBe(false);
+  });
+
+  it("checks pending migrations during dry-run and discards a failed import", async () => {
+    const options = cloudflareBackup(6);
+    const failingMigrations = join(options.outputPath, "..", "migrations");
+    // Use a temporary copy so the repository's migrations remain unchanged.
+    mkdirSync(failingMigrations);
+    for (const name of readdirSync(migrationsDirectory)) {
+      writeFileSync(join(failingMigrations, name), readFileSync(join(migrationsDirectory, name)));
+    }
+    writeFileSync(join(failingMigrations, "0009_invalid.sql"), "INVALID MIGRATION SQL;");
+
+    await expect(importCloudflareBackup({
+      ...options, migrationsDirectory: failingMigrations, dryRun: true,
+    })).rejects.toThrow();
+    expect(existsSync(options.outputPath)).toBe(false);
+    expect(readdirSync(join(options.outputPath, "..")).some((name) => name.includes(".importing-")))
+      .toBe(false);
+  });
+
+  it.each([true, false])("restores a dump with an explicit BEGIN (committed: %s)", async (committed) => {
+    const options = cloudflareBackup(8, `
+      INSERT INTO accounts (id, status, created_at, updated_at)
+      VALUES ('transaction-account', 'active', '2026-09-12T00:00:00.000Z', '2026-09-12T00:00:00.000Z');
+    `);
+    const sql = readFileSync(options.d1SqlPath, "utf8");
+    writeFileSync(options.d1SqlPath, `BEGIN TRANSACTION;\n${sql}\n${committed ? "COMMIT;" : ""}`);
+
+    await expect(importCloudflareBackup(options)).resolves.toMatchObject({
+      tableRows: { accounts: 1 }, integrityCheck: "ok",
+    });
+    const imported = new NodeDatabase(options.outputPath);
+    databases.push(imported);
+    expect(applyMigrations(imported, migrationsDirectory)).toEqual([]);
+    expect(imported.sqlite.prepare("SELECT status FROM accounts WHERE id = ?").get("transaction-account"))
+      .toEqual({ status: "active" });
   });
 });

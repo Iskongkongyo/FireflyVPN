@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: http:; base-uri 'none'; frame-ancestors 'none'">
   <title>Firefly VPN 管理控制台</title>
   <link rel="icon" type="image/jpeg" href="./assets/firefly.jpg">
   <link rel="stylesheet" href="./assets/console.css">
+  <link rel="stylesheet" href="./assets/rich-text.css">
 </head>
 <body>
   <div class="shell" id="app-shell">
@@ -60,6 +61,8 @@
     </form>
   </dialog>
 
+  <datalist id="rte-dialog-widths"><option value="280"></option><option value="320"></option><option value="360"></option><option value="400"></option></datalist>
+  <script src="./assets/rich-text.js" defer></script>
   <script src="./assets/console.js" defer></script>
 </body>
 </html>

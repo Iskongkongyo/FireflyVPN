@@ -144,7 +144,10 @@ export class NodeDatabase {
   }
 }
 
-export function applyMigrations(database: NodeDatabase, migrationsDirectory: string): string[] {
+export function applyMigrations(
+  database: Pick<NodeDatabase, "sqlite">,
+  migrationsDirectory: string,
+): string[] {
   const directory = resolve(migrationsDirectory);
   database.sqlite.exec(`
     CREATE TABLE IF NOT EXISTS node_schema_migrations (

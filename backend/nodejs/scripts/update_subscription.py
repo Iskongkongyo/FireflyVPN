@@ -16,7 +16,6 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 
-DEFAULT_BASE_URL = "https://ly.202132.xyz"
 MAX_MANAGED_BYTES = 2 * 1024 * 1024
 MAX_ADMIN_REQUEST_BYTES = MAX_MANAGED_BYTES + 16 * 1024
 SOURCE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -39,8 +38,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--base-url",
-        default=os.getenv("FIREFLY_BASE_URL", DEFAULT_BASE_URL),
-        help=f"后端地址（默认：FIREFLY_BASE_URL 或 {DEFAULT_BASE_URL}）",
+        default=os.getenv("FIREFLY_BASE_URL"),
+        required=not os.getenv("FIREFLY_BASE_URL"),
+        help="后端地址，也可通过 FIREFLY_BASE_URL 提供",
     )
     parser.add_argument(
         "--admin-route",

@@ -118,6 +118,8 @@ Challenge 对每台设备只能使用一次。响应是 `P256-HKDF-SHA256-A256GC
 
 以 `deviceId + sessionId` 幂等。身份归属只取认证上下文，忽略客户端伪造的 accountId；日/月周期使用 `Asia/Shanghai`。
 
+去重记录和日/月累计在同一个数据库批次中原子提交；批次内 SQL 执行失败时全部回滚。请求超时或响应丢失后，客户端仍可使用原 `sessionId` 重试，已提交的会话不会再次累计，也不会因为跨日或跨月重试而创建新统计。接口字段和响应格式保持不变。
+
 ## 管理接口
 
 管理页面入口为 `/<ADMIN_ROUTE>/`，管理 API 前缀为 `/<ADMIN_ROUTE>/api`。先使用 Admin Token 登录：

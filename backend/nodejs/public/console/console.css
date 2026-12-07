@@ -265,6 +265,11 @@ textarea { min-height: 112px; resize: vertical; }
 .external-source-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(230px, 1fr); gap: 14px; align-items: start; }
 .source-meta-row > label, .source-settings-row > label, .external-source-row > label { align-content: start; }
 .login-security-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--line); }
+.notice-id-field { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.notice-id-input { display: grid; grid-template-columns: minmax(0, 1fr) 42px; gap: 8px; }
+.notice-id-generate { display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--muted); }
+.notice-id-generate:hover { border-color: var(--cyan); color: var(--cyan); }
+.notice-id-generate:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .source-main-field input { height: 42px; }
 .source-specific[hidden] { display: none; }
 .admin-token-field input { height: 42px; }
@@ -277,8 +282,6 @@ textarea { min-height: 112px; resize: vertical; }
 .rich-text-field { display: grid; gap: 6px; }
 .rich-text-field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
 .rich-text-tabs { flex: none; }
-.rich-text-preview { width: 100%; min-height: 112px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
-.rich-text-preview[hidden], .rich-text-field textarea[hidden] { display: none; }
 .form-actions { display: flex; align-items: end; gap: 8px; }
 .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; color: var(--muted); }
 .pagination > div { display: flex; align-items: center; gap: 6px; }

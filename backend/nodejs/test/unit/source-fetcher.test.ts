@@ -18,10 +18,36 @@ describe("external subscription fetcher", () => {
     "https://localhost/sub",
     "https://127.0.0.1/sub",
     "https://[::1]/sub",
+    "https://[fc00::1]/sub",
+    "https://[fd00::1]/sub",
+    "https://[fe80::1]/sub",
+    "https://10.0.0.1/sub",
+    "https://172.16.0.1/sub",
     "https://192.168.1.1/sub",
     "https://user:password@example.com/sub",
   ])("rejects unsafe URL %s", (url) => {
     expect(() => validateExternalSourceUrl(url)).toThrow();
+  });
+
+  it.each([
+    "https://fc.example.com/sub",
+    "https://fd.example.com/sub",
+    "https://FCDN.example.com/sub",
+    "https://fd-node.example.com/sub",
+  ])("accepts and fetches an ordinary hostname %s", async (url) => {
+    const content = "vless://id@example.com:443#Firefly";
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(content));
+    expect(() => validateExternalSourceUrl(url)).not.toThrow();
+    await expect(fetchExternalSource(url, 1_000, fetcher)).resolves.toBe(content);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("follows a safe redirect to an fc/fd-prefixed hostname", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: "https://fd.example.com/sub" } }))
+      .mockResolvedValueOnce(new Response("vless://id@example.com:443#Firefly"));
+    await expect(fetchExternalSource("https://fc.example.com/sub", 1_000, fetcher)).resolves.toContain("vless://");
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it("accepts HTTPS and validates fetched content", async () => {
@@ -50,10 +76,10 @@ describe("external subscription fetcher", () => {
     expect(isPublicResolvedAddress(address)).toBe(false);
   });
 
-  it("rejects a public hostname when DNS resolves it to a private address", async () => {
+  it.each(["https://example.com/sub", "https://fc.example.com/sub", "https://fd.example.com/sub"])("rejects %s when DNS resolves it to a private address", async (url) => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(fetchExternalSource(
-      "https://example.com/sub",
+      url,
       1_000,
       fetcher,
       async () => [{ address: "127.0.0.1", family: 4 }],

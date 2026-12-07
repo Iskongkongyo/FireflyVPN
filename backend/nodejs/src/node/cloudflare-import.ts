@@ -9,15 +9,36 @@ import {
 } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 
+import { applyMigrations } from "./database";
 import { NodeKvStore } from "./kv";
 
-const CLOUDFLARE_SCHEMA_MIGRATIONS = [
+const CLOUDFLARE_BASELINE_MIGRATIONS = [
   "0001_bootstrap.sql",
   "0002_anonymous_accounts.sql",
   "0003_subscription_notes.sql",
   "0004_audit_ip_address.sql",
   "0005_admin_jwt.sql",
   "0006_d1_write_optimization.sql",
+] as const;
+
+// Exports may predate either of these changes. Recognize them from the schema
+// so an existing column is never added again and an older export still upgrades.
+const CLOUDFLARE_SCHEMA_UPGRADES = [
+  {
+    name: "0007_external_source_health.sql",
+    columns: [
+      "external_health_enabled",
+      "external_health_status",
+      "external_last_checked_at",
+      "external_last_success_at",
+      "external_last_error",
+      "external_fallback_active",
+    ],
+  },
+  {
+    name: "0008_subscription_merge_mode.sql",
+    columns: ["merge_mode"],
+  },
 ] as const;
 
 const REQUIRED_SCHEMA: Record<string, string[]> = {
@@ -159,8 +180,31 @@ function validateSchema(database: SqliteDatabase): void {
 
 function markCloudflareMigrationsApplied(database: SqliteDatabase, migrationsDirectory: string): void {
   const available = new Set(readdirSync(resolve(migrationsDirectory)));
-  for (const migration of CLOUDFLARE_SCHEMA_MIGRATIONS) {
+  for (const migration of [
+    ...CLOUDFLARE_BASELINE_MIGRATIONS,
+    ...CLOUDFLARE_SCHEMA_UPGRADES.map((upgrade) => upgrade.name),
+  ]) {
     if (!available.has(migration)) throw new Error(`Missing local migration file: ${migration}`);
+  }
+  const columns = new Set(
+    database.prepare('PRAGMA table_info("subscription_sources")').all()
+      .map((row) => (row as { name: string }).name),
+  );
+  const applied: string[] = [...CLOUDFLARE_BASELINE_MIGRATIONS];
+  let firstMissing: string | undefined;
+  for (const upgrade of CLOUDFLARE_SCHEMA_UPGRADES) {
+    const present = upgrade.columns.filter((column) => columns.has(column));
+    if (present.length > 0 && present.length < upgrade.columns.length) {
+      throw new Error(`D1 export has an incomplete migration: ${upgrade.name}`);
+    }
+    if (present.length === 0) {
+      firstMissing ??= upgrade.name;
+      continue;
+    }
+    if (firstMissing !== undefined) {
+      throw new Error(`D1 export has migration ${upgrade.name} without preceding migration ${firstMissing}`);
+    }
+    applied.push(upgrade.name);
   }
   database.exec(`
     CREATE TABLE IF NOT EXISTS node_schema_migrations (
@@ -172,11 +216,28 @@ function markCloudflareMigrationsApplied(database: SqliteDatabase, migrationsDir
     INSERT OR IGNORE INTO node_schema_migrations (name, applied_at) VALUES (?, ?)
   `);
   const now = new Date().toISOString();
-  for (const migration of CLOUDFLARE_SCHEMA_MIGRATIONS) insert.run(migration, now);
+  for (const migration of applied) insert.run(migration, now);
 }
 
 function removeImportFiles(path: string): void {
   for (const suffix of ["", "-shm", "-wal"]) rmSync(`${path}${suffix}`, { force: true });
+}
+
+function restoreExport(database: SqliteDatabase, sql: string): void {
+  try {
+    // D1 exports contain individual INSERTs without a transaction. Commit them
+    // together so large usage histories do not require a disk sync per row.
+    database.transaction(() => database.exec(sql))();
+  } catch (error) {
+    if (!(error instanceof Error)
+      || error.message !== "cannot start a transaction within a transaction") {
+      throw error;
+    }
+    // The wrapper rolled back before the dump's own BEGIN could run. Preserve
+    // support for exports that already manage their transactions explicitly.
+    database.exec(sql);
+    if (database.inTransaction) database.exec("COMMIT");
+  }
 }
 
 export async function importCloudflareBackup(
@@ -198,16 +259,17 @@ export async function importCloudflareBackup(
   try {
     database = new BetterSqlite3(temporaryPath);
     database.pragma("busy_timeout = 5000");
-    database.exec(readFileSync(resolve(options.d1SqlPath), "utf8"));
-    if (database.inTransaction) database.exec("COMMIT");
+    restoreExport(database, readFileSync(resolve(options.d1SqlPath), "utf8"));
     database.pragma("foreign_keys = ON");
     validateSchema(database);
+    markCloudflareMigrationsApplied(database, options.migrationsDirectory);
+    // Dry-runs must exercise the same migrations as startup before an import
+    // is declared usable or its temporary file becomes the output database.
+    applyMigrations({ sqlite: database }, options.migrationsDirectory);
     const foreignKeyViolations = database.pragma("foreign_key_check") as unknown[];
     if (foreignKeyViolations.length > 0) {
       throw new Error(`D1 export contains ${foreignKeyViolations.length} foreign-key violation(s)`);
     }
-    markCloudflareMigrationsApplied(database, options.migrationsDirectory);
-
     const kv = new NodeKvStore(database).asKeyValueStore();
     const listedNames = new Set(keyList.map((entry) => entry.name));
     for (const key of Object.keys(values)) {

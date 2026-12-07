@@ -8,30 +8,16 @@
 #define TAG "NativeSecurity"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
 
-static bool isExpectedSignature(const jbyte* hash, jsize hashLen) {
-    if (hash == nullptr || hashLen != 32) return false;
+static bool isExpectedSignature(const jbyte* hash, jsize hashLen, const char* expectedHex) {
+    if (hash == nullptr || hashLen != 32 || expectedHex == nullptr || std::strlen(expectedHex) != 64) {
+        return false;
+    }
 
-     // 占位签名示例 (全零 SHA-256)
-static const uint8_t partA[32] = {
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
-static const uint8_t partB[32] = {
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
-    constexpr uint8_t kXor = 0x5D;
-
-    const uintptr_t hashPtr = reinterpret_cast<uintptr_t>(hash);
-    for (int i = 0; i < 32; ++i) {
-        volatile uint8_t noise1 = static_cast<uint8_t>((hashPtr >> ((i % 7) + 1)) & 0xFFu);
-        volatile uint8_t noise2 = static_cast<uint8_t>((hashPtr >> ((i % 7) + 1)) & 0xFFu);
-        const uint8_t expected = static_cast<uint8_t>(partA[i] ^ partB[i] ^ kXor ^ noise1 ^ noise2);
-        if (static_cast<uint8_t>(hash[i]) != expected) {
+    constexpr char kHexDigits[] = "0123456789abcdef";
+    for (jsize i = 0; i < hashLen; ++i) {
+        const auto byte = static_cast<uint8_t>(hash[i]);
+        if (expectedHex[2 * i] != kHexDigits[byte >> 4] ||
+            expectedHex[2 * i + 1] != kHexDigits[byte & 0x0f]) {
             return false;
         }
     }
@@ -177,7 +163,8 @@ static jobjectArray getSignaturesCompat(JNIEnv* env, jobject packageInfo, jint s
     return signatures;
 }
 
-static void nativeVerifySignature(JNIEnv* env, jclass /* clazz */, jobject context) {
+static void nativeVerifySignature(JNIEnv* env, jclass /* clazz */, jobject context,
+                                  jstring expectedCertificateSha256) {
     const jint sdkInt = getSdkInt(env);
     if (sdkInt < 24) {
         LOGE("Unsupported SDK_INT: %d", sdkInt);
@@ -221,8 +208,14 @@ static void nativeVerifySignature(JNIEnv* env, jclass /* clazz */, jobject conte
 
     const jsize hashLen = env->GetArrayLength(hashBytes);
     jbyte* hash = env->GetByteArrayElements(hashBytes, nullptr);
-    const bool match = isExpectedSignature(hash, hashLen);
-    env->ReleaseByteArrayElements(hashBytes, hash, JNI_ABORT);
+    const char* expectedHex = env->GetStringUTFChars(expectedCertificateSha256, nullptr);
+    const bool match = isExpectedSignature(hash, hashLen, expectedHex);
+    if (expectedHex != nullptr) {
+        env->ReleaseStringUTFChars(expectedCertificateSha256, expectedHex);
+    }
+    if (hash != nullptr) {
+        env->ReleaseByteArrayElements(hashBytes, hash, JNI_ABORT);
+    }
 
     if (!match) {
         LOGE("Signature verification failed");
@@ -236,12 +229,12 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
         return JNI_ERR;
     }
 
-    jclass signatureCls = env->FindClass("xyz/a202132/app/util/SignatureVerifier");
+    jclass signatureCls = env->FindClass("org/example/fireflyvpn/util/SignatureVerifier");
     if (signatureCls == nullptr) {
         return JNI_ERR;
     }
     JNINativeMethod signatureMethods[] = {
-            {"verifySignature", "(Landroid/content/Context;)V",
+            {"verifySignature", "(Landroid/content/Context;Ljava/lang/String;)V",
              reinterpret_cast<void*>(nativeVerifySignature)}
     };
     if (env->RegisterNatives(signatureCls, signatureMethods, 1) != JNI_OK) {

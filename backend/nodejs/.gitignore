@@ -8,3 +8,5 @@ backups/
 data/
 coverage/
 *.log
+/deploy/production/
+/deploy/SERVER_DEPLOYMENT.md

@@ -1,6 +1,6 @@
 # Debian / Ubuntu Node.js 部署
 
-项目直接运行在 Node.js 20+ 上：
+项目直接运行在 Node.js 22+ 上：
 
 - 业务数据由 SQLite 文件持久化；
 - 运行配置、缓存和订阅正文保存在同一个 SQLite 文件中；
@@ -10,7 +10,7 @@
 
 ## 1. 准备服务器
 
-安装 Node.js 20 或更高版本。`better-sqlite3` 通常会下载预编译包；如果服务器平台没有对应包，还需安装编译工具：
+安装 Node.js 22 或更高版本（`better-sqlite3` 13 的运行要求）。`better-sqlite3` 通常会下载预编译包；如果服务器平台没有对应包，还需安装编译工具：
 
 ```bash
 sudo apt update

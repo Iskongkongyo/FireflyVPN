@@ -4,9 +4,14 @@
 -keep class io.nekohasekai.** { *; }
 -keep class libbox.** { *; }
 
+# Native registration looks up the class and method by name.
+-keep class org.example.fireflyvpn.util.SignatureVerifier {
+    public static native void verifySignature(android.content.Context, java.lang.String);
+}
+
 # Keep data models for Gson
--keep class xyz.a202132.app.data.model.** { *; }
--keep interface xyz.a202132.app.data.model.** { *; }
+-keep class org.example.fireflyvpn.data.model.** { *; }
+-keep interface org.example.fireflyvpn.data.model.** { *; }
 -keepattributes Signature
 -keepattributes *Annotation*
 
@@ -21,7 +26,7 @@
 -keepclasseswithmembers class * {
     @retrofit2.http.* <methods>;
 }
--keep interface xyz.a202132.app.network.ApiService { *; }
+-keep interface org.example.fireflyvpn.network.ApiService { *; }
 -keep class kotlin.coroutines.Continuation
 
 # OkHttp

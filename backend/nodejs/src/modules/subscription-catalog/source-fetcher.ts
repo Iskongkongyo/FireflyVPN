@@ -100,10 +100,6 @@ export function validateExternalSourceUrl(value: string): URL {
     || hostname.endsWith(".internal")
     || /^(?:0|10|127|169\.254|192\.168)\./u.test(hostname)
     || /^172\.(?:1[6-9]|2\d|3[01])\./u.test(hostname)
-    || hostname === "::1"
-    || hostname.startsWith("fc")
-    || hostname.startsWith("fd")
-    || hostname.startsWith("fe80:")
   ) {
     throw new AppError("invalid_request", 400);
   }

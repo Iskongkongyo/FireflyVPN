@@ -1,15 +1,11 @@
 {
     "$schema": "./node_modules/wrangler/config-schema.json",
-    "name": "firefly-vpn-edge",
+    "name": "firefly-vpn-example",
     "main": "src/index.ts",
-    "compatibility_date": "2026-09-22",
-    "workers_dev": true,
-    "preview_urls": true,
-    "triggers": {
-        "crons": [
-            "17 * * * *"
-        ]
-    },
+    "compatibility_date": "2026-09-06",
+    "workers_dev": false,
+    "preview_urls": false,
+    "triggers": { "crons": [] },
     "assets": {
         "directory": "./public",
         "binding": "ASSETS",
@@ -17,41 +13,42 @@
     },
     "vars": {
         "APP_ENV": "development",
-        "ADMIN_ROUTE": "填写访问路径"
+        "ADMIN_ROUTE": "replace-with-your-admin-route"
     },
     "kv_namespaces": [
         {
             "binding": "CONFIG",
-            "id": "绑定的KV命名空间ID"
+            "id": "00000000000000000000000000000000"
         }
     ],
+    "routes": [],
     "d1_databases": [
         {
             "binding": "DB",
-            "database_name": "firefly-vpn-edge",
-            "database_id": "绑定的D1数据库ID",
+            "database_name": "firefly-vpn-example",
+            "database_id": "00000000-0000-0000-0000-000000000000",
             "migrations_dir": "database/migrations"
         }
     ],
     "ratelimits": [
         {
             "name": "DEVICE_ENROLL_IP_RATE_LIMITER",
-            "namespace_id": "202132001",
+            "namespace_id": "1001",
             "simple": { "limit": 30, "period": 60 }
         },
         {
             "name": "DEVICE_ENROLL_DEVICE_RATE_LIMITER",
-            "namespace_id": "202132002",
+            "namespace_id": "1002",
             "simple": { "limit": 6, "period": 60 }
         },
         {
             "name": "SUBSCRIPTION_DEVICE_RATE_LIMITER",
-            "namespace_id": "202132003",
+            "namespace_id": "1003",
             "simple": { "limit": 60, "period": 60 }
         },
         {
             "name": "ROTATE_DEVICE_RATE_LIMITER",
-            "namespace_id": "202132004",
+            "namespace_id": "1004",
             "simple": { "limit": 3, "period": 60 }
         }
     ]

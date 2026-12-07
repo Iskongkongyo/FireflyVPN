@@ -3,7 +3,7 @@ import { INPUT_LIMITS } from "../../foundation/security/input-limits";
 import { businessPeriodKeys } from "../../foundation/time/clock";
 import type { AuthenticatedDevice } from "../secure-delivery/authenticator";
 import type { UsageReportInput, UsageReportResult } from "./models";
-import { aggregateUsage, insertUsageSession } from "./repository";
+import { recordUsage } from "./repository";
 
 const MAX_BYTES_PER_REPORT = 10 * 1024 * 1024 * 1024 * 1024;
 const SESSION_ID_PATTERN = /^[A-Za-z0-9._:-]+$/;
@@ -42,11 +42,9 @@ export async function reportUsage(
   now = new Date(),
 ): Promise<UsageReportResult> {
   const report = parseReport(untrustedBody);
-  const nowIso = now.toISOString();
-  const inserted = await insertUsageSession(db, device, report, nowIso);
-  if (!inserted) return { duplicate: true, sessionId: report.sessionId };
-
   const { day, month } = businessPeriodKeys(now);
-  await aggregateUsage(db, device, report, day, month);
-  return { duplicate: false, sessionId: report.sessionId };
+  const inserted = await recordUsage(db, device, report, {
+    reportedAt: now.toISOString(), day, month,
+  });
+  return { duplicate: !inserted, sessionId: report.sessionId };
 }

@@ -1,5 +1,7 @@
 # Firefly VPN Edge
 
+另有 [Node.js / SQLite 版本](../nodejs/)，可按部署环境选择。
+
 FireflyVPN 的新一代 Cloudflare Workers 后端。项目采用 TypeScript、Hono、D1、KV 与 Workers Static Assets，并将 Crypto V2 协议隔离在独立安全模块中。
 
 当前版本采用纯匿名设备身份模式，已经包含：
@@ -21,10 +23,19 @@ FireflyVPN 的新一代 Cloudflare Workers 后端。项目采用 TypeScript、Ho
 
 ## 本地开发
 
+管理台的公告和更新说明支持 HTML 快捷输入，以及移动端与 PC 端预览。
+
 要求 Node.js 20 或更高版本。
 
 ```bash
-npm install
+npm ci
+cp wrangler.jsonc.example wrangler.jsonc
+cp .dev.vars.example .dev.vars
+```
+
+按需调整 `wrangler.jsonc` 中的本地配置，设置自己的 `ADMIN_ROUTE`，并在 `.dev.vars` 中填写随机 `ADMIN_TOKEN`。然后初始化本地数据库并启动：
+
+```bash
 npm run typecheck
 npm test
 npm run db:local
@@ -47,14 +58,6 @@ POST /api/v2/devices/:deviceId/rotate-key
 POST /api/v2/usage/report
 ```
 
-复制开发变量示例并填入管理端强随机 Secret：
-
-```bash
-cp .dev.vars.example .dev.vars
-```
-
-不要提交 `.dev.vars`。
-
 ## 创建 Cloudflare 资源
 
 登录 Wrangler 后创建 KV 和 D1：
@@ -62,10 +65,10 @@ cp .dev.vars.example .dev.vars
 ```bash
 npx wrangler login
 npx wrangler kv namespace create CONFIG
-npx wrangler d1 create firefly-vpn-edge
+npx wrangler d1 create firefly-vpn-example
 ```
 
-把命令返回的 KV ID、D1 database ID 写入 `wrangler.jsonc`，替换全零占位值。生产环境设置 Secret：
+把命令返回的 KV ID、D1 数据库名和 ID 写入本地 `wrangler.jsonc`。设置自己的 Worker 名称、管理入口以及四组限流 Namespace ID，将 `APP_ENV` 改为 `production`。通过 Wrangler 设置生产 Secret：
 
 ```bash
 npx wrangler secret put ADMIN_TOKEN
@@ -78,7 +81,7 @@ npm run db:remote
 npm run deploy
 ```
 
-最后在 `wrangler.jsonc` 添加自己的 custom domain route，或在 Cloudflare Dashboard 中配置域名。仓库已生成随机 `ADMIN_ROUTE`，也可以在首次部署前自行更换。
+在本地 `wrangler.jsonc` 添加自己的自定义域名路由，或在 Cloudflare Dashboard 中配置域名。
 
 ## KV 配置
 
@@ -220,7 +223,7 @@ POST   /<ADMIN_ROUTE>/api/subscriptions/:id/refresh
 https://<worker-domain>/<ADMIN_ROUTE>/
 ```
 
-当前仓库配置的 `ADMIN_ROUTE` 位于 `wrangler.jsonc`。页面只在登录时使用 `ADMIN_TOKEN`，随后将服务端签发的 30 天 JWT 保存在浏览器 `localStorage`，从而减少重复登录。控制台新设置的 Admin Token 长度必须为 8–16 个字符；已有的较长部署 Secret 仍可继续登录，以便平滑轮换。
+部署时在本地 `wrangler.jsonc` 设置 `ADMIN_ROUTE`。页面只在登录时使用 `ADMIN_TOKEN`，随后将服务端签发的 30 天 JWT 保存在浏览器 `localStorage`，从而减少重复登录。控制台新设置的 Admin Token 长度必须为 8–16 个字符；已有的较长部署 Secret 仍可继续登录，以便平滑轮换。
 
 控制台提供：
 
@@ -293,7 +296,7 @@ python scripts/update_subscription.py node2 --external-url "https://example.com/
 python scripts/update_subscription.py node2 --managed-only --managed-file .\subscription.txt
 ```
 
-默认会在写入前显示不含正文和敏感 URL 参数的摘要，并要求输入 `yes`。自动化场景可传入 `--yes`。可通过 `--base-url` 指向其他部署，默认使用 `https://ly.202132.xyz`。
+默认会在写入前显示不含正文和敏感 URL 参数的摘要，并要求输入 `yes`。自动化场景可传入 `--yes`。通过 `--base-url` 或 `FIREFLY_BASE_URL` 指定后端地址。
 
 ## Crypto V2 对接
 
@@ -347,6 +350,8 @@ X-Firefly-Device-ID: <device-id>
 ```
 
 服务端只使用认证上下文中的 account/device 归属，忽略客户端额外提交的身份字段。同一 deviceId + sessionId 只累计一次，重复请求返回 `duplicate: true`。日/月统计统一使用 `Asia/Shanghai`。
+
+去重记录和日/月统计使用同一个原子批次提交，执行失败时全部回滚，可用同一 `sessionId` 重试。流量入库每次只调用一个数据库批次，重复会话不写入统计；无需客户端适配或额外数据库迁移。
 
 ## 客户端接入顺序
 

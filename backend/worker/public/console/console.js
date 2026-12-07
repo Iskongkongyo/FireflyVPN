@@ -24,6 +24,7 @@
   const sidebarMedia = window.matchMedia("(max-width: 760px)");
   let page = "dashboard";
   let toastTimer;
+  const generatedNoticeIds = new Set();
   const listState = {
     accounts: { page: 1, query: "" },
     devices: { page: 1, query: "" },
@@ -546,12 +547,7 @@
   }
 
   function richTextEditor(name, label, value, placeholder) {
-    return `<div class="wide rich-text-field" data-rich-text-field="${escapeHtml(name)}"><div class="rich-text-field-head"><label for="${escapeHtml(name)}">${escapeHtml(label)}</label><div class="update-tabs rich-text-tabs" role="tablist" aria-label="${escapeHtml(label)}显示模式"><button class="active" type="button" data-rich-text-mode="input" data-rich-text-target="${escapeHtml(name)}" aria-selected="true">输入框</button><button type="button" data-rich-text-mode="preview" data-rich-text-target="${escapeHtml(name)}" aria-selected="false">预览</button></div></div><textarea id="${escapeHtml(name)}" name="${escapeHtml(name)}" maxlength="16384" placeholder="${escapeHtml(placeholder)}">${escapeHtml(value || "")}</textarea><iframe class="rich-text-preview" data-rich-text-preview="${escapeHtml(name)}" title="${escapeHtml(label)}预览" sandbox referrerpolicy="no-referrer" hidden></iframe></div>`;
-  }
-
-  function richTextPreviewDocument(value) {
-    const content = String(value || "").trim();
-    return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data: blob:; media-src * data: blob:; style-src 'unsafe-inline'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html{color-scheme:light}body{margin:12px;overflow-wrap:anywhere;color:#152033;background:#fff;font:14px/1.65 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}th,td{padding:6px 8px;border:1px solid #d9e2ef}a{color:#2563eb}.empty{color:#74829a}</style></head><body>${content || '<p class="empty">暂无可预览的内容</p>'}</body></html>`;
+    return window.FireflyRichText.editorHtml(name, label, value, placeholder);
   }
 
   async function loadSettings() {
@@ -579,7 +575,7 @@
       <div class="section-title"><h3>应用公告</h3><p>向客户端下发公告内容</p></div>
       <label class="check-label"><input name="noticeEnabled" type="checkbox" ${notice.enabled ? "checked" : ""}>启用公告</label>
       <label class="check-label"><input name="noticeShowOnce" type="checkbox" ${notice.showOnce !== false ? "checked" : ""}>每台设备仅展示一次</label>
-      <label>公告标识<input name="noticeId" maxlength="128" value="${escapeHtml(notice.id || "")}" placeholder="maintenance-2026"></label>
+      <div class="notice-id-field"><label for="notice-id">公告标识</label><div class="notice-id-input"><input id="notice-id" name="noticeId" maxlength="128" value="${escapeHtml(notice.id || "")}" placeholder="maintenance-2026"><button id="generate-notice-id" class="notice-id-generate" type="button" title="随机生成新的公告标识" aria-label="随机生成新的公告标识"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.5-1L20 9M4 15l2.4 3a7 7 0 0 0 11.5-1"/></svg></button></div></div>
       <label>公告标题<input name="noticeTitle" maxlength="200" value="${escapeHtml(notice.title || "")}" placeholder="服务公告"></label>
       ${richTextEditor("noticeContent", "公告正文", notice.content, "输入要向客户端展示的 HTML 富文本")}
 
@@ -619,39 +615,22 @@
       updatePanels.forEach(panel => { panel.hidden = panel.dataset.updatePanel !== platform; });
     };
     updateTabs.forEach(button => { button.onclick = () => activateUpdatePlatform(button.dataset.updatePlatform); });
-    document.querySelectorAll("[data-rich-text-mode]").forEach(button => {
-      button.onclick = () => {
-        const target = button.dataset.richTextTarget;
-        const field = document.querySelector(`[data-rich-text-field="${target}"]`);
-        const textarea = field?.querySelector("textarea");
-        const preview = field?.querySelector("[data-rich-text-preview]");
-        if (!field || !textarea || !preview) return;
-        const previewing = button.dataset.richTextMode === "preview";
-        field.querySelectorAll("[data-rich-text-mode]").forEach(modeButton => {
-          const active = modeButton.dataset.richTextMode === button.dataset.richTextMode;
-          modeButton.classList.toggle("active", active);
-          modeButton.setAttribute("aria-selected", String(active));
-        });
-        if (!previewing) {
-          preview.hidden = true;
-          textarea.hidden = false;
-          return;
-        }
-
-        const previewHeight = Math.max(textarea.offsetHeight, 112);
-        textarea.hidden = true;
-
-        // Chromium can occasionally cancel a srcdoc navigation scheduled while
-        // an iframe is hidden. A fresh, visible iframe also guarantees that a
-        // failed previous load can never be mistaken for an already-rendered
-        // value when the user switches between input and preview repeatedly.
-        const freshPreview = preview.cloneNode(false);
-        freshPreview.hidden = false;
-        freshPreview.style.height = `${previewHeight}px`;
-        preview.replaceWith(freshPreview);
-        freshPreview.srcdoc = richTextPreviewDocument(textarea.value);
-      };
-    });
+    document.querySelector("#generate-notice-id").onclick = () => {
+      const input = document.querySelector("#notice-id");
+      generatedNoticeIds.add(input.value.trim());
+      let id;
+      do {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        id = `notice-${Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")}`;
+      } while (generatedNoticeIds.has(id));
+      generatedNoticeIds.add(id);
+      input.value = id;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      input.select();
+      notify("已生成新的公告标识，保存后生效");
+    };
+    window.FireflyRichText.mountEditors(document.querySelector("#settings-form"), notify);
     document.querySelector("#admin-access-form").onsubmit = async event => {
       event.preventDefault();
       const form = new FormData(event.target);
@@ -722,20 +701,21 @@
       event.preventDefault();
       const form = new FormData(event.target);
       const enabled = name => form.get(name) === "on";
-      const value = name => String(form.get(name) || "").trim();
+      const rawValue = name => String(form.get(name) || "");
+      const value = name => rawValue(name).trim();
       const appUpdate = prefix => enabled(`${prefix}UpdateEnabled`) ? {
         versionCode: Number(form.get(`${prefix}VersionCode`) || 0),
-        versionName: value(`${prefix}VersionName`),
+        versionName: rawValue(`${prefix}VersionName`),
         downloadUrl: value(`${prefix}DownloadUrl`),
         force: enabled(`${prefix}UpdateForce`),
-        changelog: value(`${prefix}Changelog`),
+        changelog: rawValue(`${prefix}Changelog`),
       } : null;
       const payload = {
         notice: {
           enabled: enabled("noticeEnabled"),
           id: value("noticeId"),
-          title: value("noticeTitle"),
-          content: value("noticeContent"),
+          title: rawValue("noticeTitle"),
+          content: rawValue("noticeContent"),
           showOnce: enabled("noticeShowOnce"),
         },
         appUpdate: appUpdate("mobile"),
@@ -904,6 +884,7 @@
   }
 
   async function load(next = page) {
+    window.FireflyRichText.dispose();
     page = next;
     title.textContent = titles[page];
     document.querySelectorAll("nav button").forEach(button => {

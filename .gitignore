@@ -62,6 +62,30 @@ render.experimental.xml
 *.jks
 *.keystore
 keystore.properties
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+
+# Local environment and deployment state
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
+backups/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.dump
+*.sql.gz
+*.sql.bak
 
 # Google Services (e.g. APIs or Firebase)
 google-services.json
@@ -70,6 +94,14 @@ google-services.json
 subscription.txt
 subscription_base64.txt
 
+# Sensitive notes
+firefly签名.txt
+
 # OS-specific
 .DS_Store
 Thumbs.db
+
+# Others
+编译/
+脚本/
+MD文档/

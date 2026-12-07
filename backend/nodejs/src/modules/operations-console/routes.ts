@@ -412,7 +412,7 @@ export function registerOperationsRoutes(app: Hono<AppContext>): void {
   app.get("/:adminRoute/assets/:file", async (context) => {
     await requireAdminRoute(context.env, context.req.param("adminRoute"));
     const file = context.req.param("file");
-    if (file !== "console.css" && file !== "console.js" && file !== "firefly.jpg" && file !== "background.jpg") {
+    if (!["console.css", "console.js", "rich-text.css", "rich-text.js", "firefly.jpg", "background.jpg"].includes(file)) {
       throw new AppError("not_found", 404);
     }
     const url = new URL(context.req.url);
