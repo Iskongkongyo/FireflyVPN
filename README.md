@@ -34,12 +34,14 @@
 ## 🖼️ 界面预览
 
 <p align="center">
-  <img src="./images/1.jpg" width="30%" alt="主界面">
-  <img src="./images/3.jpg" width="30%" alt="工具界面">
-  <img src="./images/4.jpg" width="30%" alt="设置界面">
+  <img src="./images/1.jpg" width="23%" alt="主界面">
+  <img src="./images/2.jpg" width="23%" alt="节点列表">
+  <img src="./images/3.jpg" width="23%" alt="工具界面">
+  <img src="./images/4.jpg" width="23%" alt="设置界面">
 </p>
 
 <a id="features"></a>
+
 ## ✨ 主要功能
 
 - 支持 VLESS、VMess、Trojan、Hysteria2、AnyTLS、TUIC、Naive、WireGuard、Shadowsocks、SOCKS4/5 与 HTTP(S)。
